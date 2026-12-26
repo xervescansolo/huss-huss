@@ -1,33 +1,68 @@
 #!/bin/bash
-# Temporary Pterodactyl Panel test install for GitHub Codespaces (v3)
+# Temporary Pterodactyl Panel test for GitHub Codespaces (v4 - Docker, no PHP bugs)
 set -e
-echo "=== Installing PHP extensions + MariaDB + Redis ==="
-sudo apt-get update -y
-sudo apt-get install -y php8.4-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl} mariadb-server redis-server unzip || true
-sudo apt-get install -y php-{gd,mysql,mbstring,bcmath,xml,curl,zip,intl} mariadb-server redis-server unzip || true
-php -m | grep -i sodium || echo "sodium check done"
-echo "=== Starting MariaDB + Redis ==="
-sudo service mariadb start || true
-sudo service redis-server start || redis-server --daemonize yes || true
-sleep 3
-echo "=== Creating database ==="
-sudo mysql -e "CREATE DATABASE IF NOT EXISTS panel; CREATE USER IF NOT EXISTS 'pterodactyl'@'127.0.0.1' IDENTIFIED BY 'testpass123'; GRANT ALL PRIVILEGES ON panel.* TO 'pterodactyl'@'127.0.0.1'; FLUSH PRIVILEGES;"
-echo "=== Downloading Pterodactyl Panel ==="
-mkdir -p ~/pterodactyl && cd ~/pterodactyl
-if [ ! -f artisan ]; then
-  curl -Lo panel.tar.gz https://github.com/pterodactyl/panel/releases/latest/download/panel.tar.gz
-  tar -xzvf panel.tar.gz
-fi
-chmod -R 755 storage/* bootstrap/cache
-[ -f .env ] || cp .env.example .env
-composer install --no-dev --optimize-autoloader --ignore-platform-req=ext-sodium
-php artisan key:generate --force
-php artisan p:environment:setup --author=test@test.com --url=http://localhost:8000 --timezone=Asia/Dhaka --cache=redis --session=redis --queue=redis --redis-host=127.0.0.1 --redis-pass= --redis-port=6379
-php artisan p:environment:database --host=127.0.0.1 --port=3306 --database=panel --username=pterodactyl --password=testpass123
-php artisan migrate --seed --force
+echo "=== Checking Docker ==="
+docker --version
+mkdir -p ~/ptero-docker && cd ~/ptero-docker
+cat > docker-compose.yml <<'YAML'
+services:
+  database:
+    image: mariadb:10.5
+    restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_DATABASE: panel
+      MYSQL_USER: pterodactyl
+      MYSQL_PASSWORD: testpass123
+      MYSQL_ROOT_PASSWORD: rootpass123
+    volumes:
+      - db_data:/var/lib/mysql
+  cache:
+    image: redis:alpine
+    restart: unless-stopped
+  panel:
+    image: ghcr.io/pterodactyl/panel:latest
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    links:
+      - database
+      - cache
+    environment:
+      APP_URL: http://localhost:8000
+      APP_TIMEZONE: Asia/Dhaka
+      APP_SERVICE_AUTHOR: test@test.com
+      DB_HOST: database
+      DB_PORT: 3306
+      DB_DATABASE: panel
+      DB_USERNAME: pterodactyl
+      DB_PASSWORD: testpass123
+      CACHE_DRIVER: redis
+      SESSION_DRIVER: redis
+      QUEUE_DRIVER: redis
+      REDIS_HOST: cache
+      REDIS_PASSWORD: ""
+      REDIS_PORT: 6379
+    volumes:
+      - panel_var:/app/var
+      - panel_etc:/etc/pterodactyl
+      - panel_logs:/app/storage/logs
+volumes:
+  db_data:
+  panel_var:
+  panel_etc:
+  panel_logs:
+YAML
+echo "=== Starting panel (first time 3-5 min) ==="
+docker compose up -d
+echo "=== Waiting for panel ==="
+for i in $(seq 1 30); do
+  if curl -s -o /dev/null http://localhost:8000; then echo "Panel is up"; break; fi
+  sleep 10; echo "waiting... $i"
+done
 echo "=== Creating admin user ==="
-php artisan p:user:make --email=admin@test.com --username=admin --name-first=Nyxora --name-last=Admin --password=admin12345 --admin=1 || true
+docker compose exec -T panel php artisan p:user:make --email=admin@test.com --username=admin --name-first=Nyxora --name-last=Admin --password=admin12345 --admin=1 || true
 echo ""
 echo "=== DONE ==="
-echo "Run: cd ~/pterodactyl && php artisan serve --host=0.0.0.0 --port=8000"
+echo "Open the forwarded port 8000 link Codespaces shows you."
 echo "Login: admin@test.com / admin12345"
