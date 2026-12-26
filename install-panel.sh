@@ -7,6 +7,7 @@ mkdir -p ~/ptero-docker && cd ~/ptero-docker
 if [ -n "$CODESPACE_NAME" ]; then APPURL="https://${CODESPACE_NAME}-8000.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"; else APPURL="http://localhost:8000"; fi
 echo "Panel URL: $APPURL"
 export APPURL
+printf '[client]\nskip-ssl\n' > my.cnf
 cat > docker-compose.yml <<'YAML'
 services:
   database:
@@ -55,6 +56,7 @@ services:
       - panel_var:/app/var
       - panel_etc:/etc/pterodactyl
       - panel_logs:/app/storage/logs
+      - ./my.cnf:/etc/my.cnf:ro
 volumes:
   db_data:
   panel_var:
