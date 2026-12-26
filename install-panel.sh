@@ -4,6 +4,9 @@ set -e
 echo "=== Checking Docker ==="
 docker --version
 mkdir -p ~/ptero-docker && cd ~/ptero-docker
+if [ -n "$CODESPACE_NAME" ]; then APPURL="https://${CODESPACE_NAME}-8000.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"; else APPURL="http://localhost:8000"; fi
+echo "Panel URL: $APPURL"
+export APPURL
 cat > docker-compose.yml <<'YAML'
 services:
   database:
@@ -29,10 +32,12 @@ services:
       - database
       - cache
     environment:
-      APP_URL: http://localhost:8000
+      APP_URL: ${APPURL}
       APP_TIMEZONE: Asia/Dhaka
       APP_SERVICE_AUTHOR: test@test.com
       RECAPTCHA_ENABLED: "false"
+      TRUSTED_PROXIES: "*"
+      SESSION_SECURE_COOKIE: "false"
       DB_HOST: database
       DB_PORT: 3306
       DB_DATABASE: panel
