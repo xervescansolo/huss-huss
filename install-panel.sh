@@ -32,6 +32,7 @@ services:
       APP_URL: http://localhost:8000
       APP_TIMEZONE: Asia/Dhaka
       APP_SERVICE_AUTHOR: test@test.com
+      RECAPTCHA_ENABLED: "false"
       DB_HOST: database
       DB_PORT: 3306
       DB_DATABASE: panel
