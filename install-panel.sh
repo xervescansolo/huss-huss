@@ -43,6 +43,8 @@ services:
       DB_DATABASE: panel
       DB_USERNAME: pterodactyl
       DB_PASSWORD: testpass123
+      DB_SSL_MODE: "DISABLED"
+      MYSQL_ATTR_SSL_VERIFY_SERVER_CERT: "false"
       CACHE_DRIVER: redis
       SESSION_DRIVER: redis
       QUEUE_DRIVER: redis
@@ -66,6 +68,8 @@ for i in $(seq 1 30); do
   if curl -s -o /dev/null http://localhost:8000; then echo "Panel is up"; break; fi
   sleep 10; echo "waiting... $i"
 done
+echo "=== Running migrations ==="
+docker compose exec -T panel php artisan migrate --seed --force || true
 echo "=== Creating admin user ==="
 docker compose exec -T panel php artisan p:user:make --email=admin@test.com --username=admin --name-first=Nyxora --name-last=Admin --password=admin12345 --admin=1 || true
 echo ""
